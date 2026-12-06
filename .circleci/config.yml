@@ -1,38 +1,36 @@
 version: 2.1
-setup: true
-orbs:
-  orb-tools: circleci/orb-tools@11.1
-  shellcheck: circleci/shellcheck@3.1
 
-filters: &filters
-  tags:
-    only: /.*/
+orbs:
+  orb-lint: orbss/orb-lint@0.2.0
 
 workflows:
-  lint-pack:
+  verify-orb-lint:
     jobs:
-      - orb-tools/lint:
-          filters: *filters
-      - orb-tools/pack:
-          filters: *filters
-      - orb-tools/review:
-          filters: *filters
-      - shellcheck/check:
-          filters: *filters
-      - orb-tools/publish:
-          orb-name: orbss/black
-          vcs-type: << pipeline.project.type >>
-          requires:
-            - orb-tools/lint
-            - orb-tools/review
-            - orb-tools/pack
-            - shellcheck/check
-          # Use a context to hold your publishing token.
-          context: CIRCLECI_ORBS
-          filters: *filters
-      # Triggers the next workflow in the Orb Development Kit.
-      - orb-tools/continue:
-          pipeline-number: << pipeline.number >>
-          vcs-type: << pipeline.project.type >>
-          requires: [orb-tools/publish]
-          filters: *filters
+      - orb-lint/lint:
+          post-steps:
+            - run:
+                name: Verify the installed CLI release
+                command: |
+                  set -euo pipefail
+                  orb-lint . --format json > /tmp/orb-lint-5608.json
+                  python - <<'PY'
+                  import json
+                  import os
+                  from importlib.metadata import distribution
+                  from pathlib import Path
+
+                  package = distribution("orb-lint")
+                  source = json.loads(package.read_text("direct_url.json"))
+                  vcs = source["vcs_info"]
+                  report = json.loads(Path("/tmp/orb-lint-5608.json").read_text())
+                  revision = vcs["requested_revision"]
+                  commit = vcs["commit_id"]
+                  version = report["tool_version"]
+
+                  print(f"consumer_commit={os.environ['CIRCLE_SHA1']}")
+                  print(f"requested_revision={revision}")
+                  print(f"installed_commit={commit}")
+                  print(f"tool_version={version}")
+                  if (revision, commit, version) != ("v0.2.0", "69b8cca99089b2312d1e307d08692d4a4e7ee607", "0.2.0"):
+                      raise SystemExit("The installed CLI does not match orb-lint v0.2.0")
+                  PY
