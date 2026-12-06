@@ -13,7 +13,7 @@ workflows:
                 command: |
                   set -euo pipefail
                   orb-lint . --format json > /tmp/orb-lint-5608.json
-                  python - <<'PY'
+                  python -c '
                   import json
                   import os
                   from importlib.metadata import distribution
@@ -27,10 +27,10 @@ workflows:
                   commit = vcs["commit_id"]
                   version = report["tool_version"]
 
-                  print(f"consumer_commit={os.environ['CIRCLE_SHA1']}")
+                  print("consumer_commit=" + os.environ["CIRCLE_SHA1"])
                   print(f"requested_revision={revision}")
                   print(f"installed_commit={commit}")
                   print(f"tool_version={version}")
                   if (revision, commit, version) != ("v0.2.0", "69b8cca99089b2312d1e307d08692d4a4e7ee607", "0.2.0"):
                       raise SystemExit("The installed CLI does not match orb-lint v0.2.0")
-                  PY
+                  '
